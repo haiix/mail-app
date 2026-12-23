@@ -432,7 +432,7 @@ export default function Preferences({
                 dense: "コンパクト表示",
                 images:
                   "外部画像を常に読み込む（送信者に閲覧が伝わる場合があります）",
-                notify: "デスクトップ通知",
+                notify: "新着通知",
                 sound: "通知音",
                 manual: "開いたメールを自動で既読にしない",
                 html: "HTML形式で作成",
@@ -450,7 +450,7 @@ export default function Preferences({
                           e.target.checked &&
                           "Notification" in window
                         )
-                          void Notification.requestPermission();
+                          void Notification.requestPermission().catch(report);
                         window.dispatchEvent(new Event("pref"));
                       }}
                     />

@@ -1,6 +1,8 @@
 import { createRoot } from "react-dom/client";
 import { formatListDate } from "./listDate";
 import { updateBadge } from "./badge";
+import { useConnection } from "./connection";
+import { notify } from "./notifications";
 import { useState, useEffect, useRef } from "react";
 import {
   Menu,
@@ -61,22 +63,16 @@ function Brand() {
   );
 }
 function Start() {
-  const [session, set] = useState<{ auth: boolean; setup: boolean }>(),
-    [note, msg] = useState(""),
+  const { session, problem, reconnect, loggedIn } = useConnection();
+  const [drafts, edit] = useState<{ id: string; d: Draft }[]>([]);
+  const [settings, setSettings] = useState<Settings>({
+    accounts: [],
+    servers: [],
+    identities: [],
+  });
+  const [note, msg] = useState(""),
     [busy, wait] = useState(false);
   useEffect(() => {
-    const reload = () =>
-      fetch("/api/session")
-        .then((r) => r.json())
-        .then((session) => {
-          if (!session.auth) {
-            document.title = "Hako Mail";
-            void updateBadge(0);
-          }
-          set(session);
-        })
-        .catch(() => msg("サーバーに接続できません"));
-    reload();
     let t: number;
     const notice = (e: Event) => {
       msg((e as CustomEvent).detail);
@@ -84,13 +80,30 @@ function Start() {
       t = window.setTimeout(() => msg(""), 6500);
     };
     window.addEventListener("notice", notice);
-    window.addEventListener("expired", reload);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("notice", notice);
+    };
   }, []);
   return (
     <>
+      {problem && (
+        <div className="connection" role="status">
+          {problem}
+          <button onClick={reconnect}>再接続</button>
+        </div>
+      )}
       {session &&
         (session.auth ? (
-          <App />
+          <App
+            session={session}
+            connected={!problem}
+            reconnect={reconnect}
+            s={settings}
+            set={setSettings}
+            hasDrafts={drafts.length > 0}
+            addDraft={(d) => edit((ds) => [...ds, { id: uid(), d }])}
+          />
         ) : (
           <div className="login">
             <form
@@ -104,7 +117,7 @@ function Start() {
                 wait(true);
                 try {
                   await api("login", values);
-                  set({ ...session, auth: true });
+                  loggedIn();
                   msg("");
                 } catch (err) {
                   report(err);
@@ -152,6 +165,20 @@ function Start() {
             </form>
           </div>
         ))}
+      {drafts.map(({ id, d }, i) => (
+        <Compose
+          key={id}
+          settings={settings}
+          locked={!session?.auth}
+          connected={!problem}
+          index={drafts.length - 1 - i}
+          seed={d}
+          close={() => {
+            edit((ds) => ds.filter((x) => x.id !== id));
+            api("refresh").then(reconnect).catch(report);
+          }}
+        />
+      ))}
       {note && (
         <div className="toast" onClick={() => msg("")}>
           {note}
@@ -181,13 +208,24 @@ const icons = {
   Junk: AlertOctagon,
   Trash: Trash2,
 };
-function App() {
-  const [s, set] = useState<Settings>({
-      accounts: [],
-      servers: [],
-      identities: [],
-    }),
-    [prefs, settings] = useState(false),
+function App({
+  session,
+  connected,
+  reconnect,
+  s,
+  set,
+  hasDrafts,
+  addDraft,
+}: {
+  session: { auth: boolean };
+  connected: boolean;
+  reconnect: () => void;
+  s: Settings;
+  set: (s: Settings) => void;
+  hasDrafts: boolean;
+  addDraft: (d: Draft) => void;
+}) {
+  const [prefs, settings] = useState(false),
     [side, menu] = useState(innerWidth > 800),
     [v, go] = useState(empty),
     [q, input] = useState(""),
@@ -204,8 +242,7 @@ function App() {
     [selected, select] = useState<string[]>([]),
     [opened, open] = useState<Row[]>([]),
     [busy, wait] = useState(false);
-  const [drafts, edit] = useState<{ id: string; d: Draft }[]>([]),
-    [rev, bump] = useState(0),
+  const [rev, bump] = useState(0),
     [version, render] = useState(0);
   const previous = useRef<Record<string, number> | null>(null);
   const update = () => bump((n) => n + 1);
@@ -224,8 +261,15 @@ function App() {
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [advanced]);
   useEffect(() => {
-    api("settings").then(set).catch(report);
+    if (!connected) return;
+    let active = true;
+    api("settings")
+      .then((next) => {
+        if (active) set(next);
+      })
+      .catch(report);
     const stream = new EventSource("/api/events");
+    stream.onerror = reconnect;
     let timer: number;
     stream.onmessage = () => {
       clearTimeout(timer);
@@ -235,12 +279,15 @@ function App() {
     window.addEventListener("pref", change);
     const poll = setInterval(update, 60000);
     return () => {
+      active = false;
+      clearTimeout(timer);
       clearInterval(poll);
       stream.close();
       window.removeEventListener("pref", change);
     };
-  }, []);
+  }, [connected, reconnect, set]);
   useEffect(() => {
+    if (!connected) return;
     let active = true;
     wait(true);
     api("list", { ...v, threads })
@@ -251,18 +298,15 @@ function App() {
         const unread = p.unread[""] ?? 0;
         document.title = (unread ? "(" + unread + ") " : "") + "Hako Mail";
         void updateBadge(unread);
+        const before = previous.current;
+        previous.current = p.unread;
         for (const a of s.accounts)
           if (
-            previous.current &&
+            before &&
             a.notify &&
-            (p.unread[a.id] || 0) > (previous.current[a.id] || 0)
+            (p.unread[a.id] || 0) > (before[a.id] || 0)
           ) {
-            if (
-              pref("notify") &&
-              "Notification" in window &&
-              Notification.permission === "granted"
-            )
-              new Notification(a.name + " に新着メールがあります");
+            if (pref("notify")) void notify(a.id, a.name);
             if (pref("sound")) {
               const ctx = new AudioContext(),
                 osc = ctx.createOscillator();
@@ -272,7 +316,6 @@ function App() {
               osc.onended = () => ctx.close();
             }
           }
-        previous.current = p.unread;
       })
       .catch(report)
       .finally(() => {
@@ -281,7 +324,7 @@ function App() {
     return () => {
       active = false;
     };
-  }, [v, rev, threads, s]);
+  }, [v, rev, threads, s, connected, session]);
   function navigate(p: Partial<typeof empty>) {
     const next = { ...empty, ...p };
     go(next);
@@ -368,7 +411,7 @@ function App() {
         }
       }
     }
-    edit((ds) => [...ds, { id: uid(), d }]);
+    addDraft(d);
   }
   const targets = opened.length
     ? opened
@@ -511,7 +554,7 @@ function App() {
           title="ログアウト"
           onClick={() => {
             if (
-              !drafts.length ||
+              !hasDrafts ||
               confirm("編集中の内容を閉じてログアウトしますか？")
             )
               api("logout").then(() => location.reload());
@@ -949,18 +992,6 @@ function App() {
         <PenLine />
         作成
       </button>
-      {drafts.map(({ id, d }, i) => (
-        <Compose
-          key={id}
-          settings={s}
-          index={drafts.length - 1 - i}
-          seed={d}
-          close={() => {
-            edit((ds) => ds.filter((x) => x.id !== id));
-            api("refresh").then(update);
-          }}
-        />
-      ))}
       {prefs && (
         <Preferences
           initial={s}
@@ -973,3 +1004,7 @@ function App() {
   );
 }
 createRoot(document.getElementById("root")!).render(<Start />);
+if ("serviceWorker" in navigator)
+  void navigator.serviceWorker.register("/sw.js").catch(() => {
+    report("接続案内とモバイル通知を有効にできませんでした");
+  });

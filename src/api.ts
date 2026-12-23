@@ -5,6 +5,13 @@ export async function request(op: string, body: unknown = {}) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+  }).catch(() => {
+    window.dispatchEvent(new Event("unreachable"));
+    throw new Error(
+      op === "send"
+        ? "送信結果が不明です。再送前に送信状況を確認してください"
+        : "サーバーに接続できません",
+    );
   });
   if (r.status === 401) {
     void updateBadge(0);

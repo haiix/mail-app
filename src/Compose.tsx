@@ -57,11 +57,15 @@ export function Compose({
   seed,
   close,
   index,
+  locked,
+  connected,
 }: {
   settings: Settings;
   seed: Draft;
   close: () => void;
   index: number;
+  locked: boolean;
+  connected: boolean;
 }) {
   const [d, set] = useState(() => {
     const sign = formatSignature(
@@ -81,23 +85,27 @@ export function Compose({
   const editor = useRef<HTMLDivElement>(null),
     input = useRef<HTMLInputElement>(null);
   const saved = useRef(d.previous),
+    latest = useRef(d),
     dirty = useRef(false),
     writing = useRef<Promise<void> | null>(null),
     id = useRef(uid());
   function edit(p: Partial<Draft>) {
-    set((old) => ({ ...old, ...p }));
+    latest.current = { ...latest.current, ...p };
+    set(latest.current);
     dirty.current = true;
     info("未保存");
   }
   useEffect(() => {
     if (editor.current) editor.current.innerHTML = safe(d.text);
-  }, [d.html]);
+  }, [d.html, locked]);
   async function save() {
-    if (writing.current) await writing.current;
+    while (writing.current) await writing.current;
     if (!dirty.current) return;
     dirty.current = false;
     info("保存中…");
-    const promise = api("draft", { draft: { ...d, previous: saved.current } })
+    const promise = api("draft", {
+      draft: { ...latest.current, previous: saved.current },
+    })
       .then((r) => {
         saved.current = r.previous;
         info(r.warning || (dirty.current ? "未保存" : "下書き保存済み"));
@@ -114,9 +122,21 @@ export function Compose({
     await promise;
   }
   useEffect(() => {
-    const t = setTimeout(() => {
-      if (!busy && dirty.current) save().catch(() => {});
-    }, 6500);
+    if (locked || !connected || busy) return;
+    const autosave = () => {
+      if (dirty.current) void save().catch(() => {});
+    };
+    const background = () => {
+      if (document.visibilityState === "hidden") autosave();
+    };
+    const t = setTimeout(autosave, 6500);
+    document.addEventListener("visibilitychange", background);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("visibilitychange", background);
+    };
+  }, [d, busy, locked, connected]);
+  useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
       if (dirty.current || writing.current || busy) {
         e.preventDefault();
@@ -124,11 +144,8 @@ export function Compose({
       }
     };
     window.addEventListener("beforeunload", warn);
-    return () => {
-      clearTimeout(t);
-      window.removeEventListener("beforeunload", warn);
-    };
-  }, [d, busy]);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [busy]);
   async function finish(mode: string) {
     if (busy) return;
     if (
@@ -176,6 +193,7 @@ export function Compose({
     );
     edit({ files: [...d.files, ...added] });
   }
+  if (locked) return null;
   return (
     <section
       className={"compose " + (mini ? "mini" : large ? "large" : "")}
@@ -298,11 +316,11 @@ export function Compose({
             </button>
           ))}
         </div>
-        <small>{status}</small>
+        <small role="status">{status}</small>
         <div className="line wrap">
           <button
             className="primary"
-            disabled={!d.identity || !(d.to || d.cc || d.bcc)}
+            disabled={!connected || !d.identity || !(d.to || d.cc || d.bcc)}
             onClick={() => finish("send")}
           >
             <Send />
