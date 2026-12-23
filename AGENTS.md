@@ -21,6 +21,12 @@ Use Node.js 24 to match CI. Run commands from the repository root.
 
 Follow the existing Prettier style with two-space indentation, double quotes, semicolons, and trailing commas. Use PascalCase for components and types (`Compose.tsx`, `Draft`) and camelCase for functions and helper modules (`formatListDate`, `listDate.ts`). Use type-only imports where appropriate. Include explicit `.ts` extensions in relative imports that Node executes directly.
 
+## Temporary Workarounds
+
+When adding a temporary workaround or emergency fix, document it in the same change, near the affected code or in a relevant repository document such as `README.md`. Include why it is needed, the specific condition that makes it safe to remove, and how to undo it and verify the result. For a dependency override, identify the upstream constraint and how to check that a fixed version resolves without the override.
+
+Recheck the removal condition when updating the affected code or dependency. Once it is met, remove the workaround, verify the result, and update or remove the corresponding note.
+
 ## Testing Guidelines
 
 Use `node:test` and `node:assert/strict`. Name files `<feature>.test.ts` and describe expected behavior in Japanese, following the existing tests. For mail tests, follow `tests/mail.test.ts` to isolate storage in a temporary directory and mock IMAP and SMTP. Never send real email from tests. CI runs builds and tests on Ubuntu and Windows for code changes. No coverage threshold is configured.
