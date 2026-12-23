@@ -31,5 +31,10 @@
   },
   "devDependencies": {
     "@types/html-to-text": "^9.0.4"
+  },
+  "overrides": {
+    "htmlparser2": {
+      "domutils": "4.1.0"
+    }
   }
 }
