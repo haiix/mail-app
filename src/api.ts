@@ -1,12 +1,17 @@
 import type { Row, Content } from "../shared";
+import { updateBadge } from "./badge";
 export async function request(op: string, body: unknown = {}) {
   const r = await fetch("/api/" + op, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (r.status === 401) window.dispatchEvent(new Event("expired"));
+  if (r.status === 401) {
+    void updateBadge(0);
+    window.dispatchEvent(new Event("expired"));
+  }
   if (!r.ok) throw new Error((await r.json()).error || "処理に失敗しました");
+  if (op === "logout" || op === "password") void updateBadge(0);
   return r;
 }
 export async function api(op: string, body: unknown = {}) {

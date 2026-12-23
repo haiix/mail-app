@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { formatListDate } from "./listDate";
+import { updateBadge } from "./badge";
 import { useState, useEffect, useRef } from "react";
 import {
   Menu,
@@ -67,7 +68,13 @@ function Start() {
     const reload = () =>
       fetch("/api/session")
         .then((r) => r.json())
-        .then(set)
+        .then((session) => {
+          if (!session.auth) {
+            document.title = "Hako Mail";
+            void updateBadge(0);
+          }
+          set(session);
+        })
         .catch(() => msg("サーバーに接続できません"));
     reload();
     let t: number;
@@ -241,8 +248,9 @@ function App() {
         if (!active) return;
         load(p);
         if (v.page && p.total <= v.page * 50) go({ ...v, page: v.page - 1 });
-        document.title =
-          (p.unread[""] ? "(" + p.unread[""] + ") " : "") + "Hako Mail";
+        const unread = p.unread[""] ?? 0;
+        document.title = (unread ? "(" + unread + ") " : "") + "Hako Mail";
+        void updateBadge(unread);
         for (const a of s.accounts)
           if (
             previous.current &&
