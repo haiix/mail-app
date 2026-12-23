@@ -1,4 +1,6 @@
 import nodemailer from "nodemailer";
+import { basename, join } from "node:path";
+import { convert } from "html-to-text";
 import Composer from "nodemailer/lib/mail-composer/index.js";
 import {
   readFileSync,
@@ -57,7 +59,11 @@ export async function compose(d: Draft, i: Identity | undefined) {
     inReplyTo: d.parent,
     references: d.refs,
     text: d.html
-      ? d.text.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]*>/g, "")
+      ? convert(d.text, {
+          wordwrap: false,
+          limits: { maxInputLength: d.text.length },
+          selectors: [{ selector: "img", format: "skip" }],
+        })
       : d.text,
     html: d.html ? d.text : undefined,
     attachments: d.files.map((f) => ({
@@ -140,8 +146,12 @@ type Entry = {
 };
 const dir = "data/outgoing";
 function path(id: string) {
-  check(/^[a-f0-9-]{36}$/.test(id));
-  return dir + "/" + id + ".json";
+  if (
+    typeof id !== "string" ||
+    !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id)
+  )
+    throw new Problem("送信IDが不正です");
+  return join(dir, basename(id) + ".json");
 }
 function put(e: Entry) {
   mkdirSync(dir, { recursive: true });

@@ -79,7 +79,7 @@ function role(a: Account, path: string, special?: string) {
     Object.keys(a.folders || {}).find((k) => a.folders[k] === path) ||
     (path.toUpperCase() === "INBOX"
       ? "Inbox"
-      : special?.replace("\\", "") ||
+      : special?.replace(/^\\/, "") ||
         (
           {
             sent: "Sent",
