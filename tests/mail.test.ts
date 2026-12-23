@@ -87,6 +87,18 @@ test("転送先から送信者を特定し、曖昧または未知の宛先で�
   );
   assert.equal(choose([identity, other], { ...r, account: "other" }), "");
 });
+test("送信キューはパスや文字列以外のIDを拒否する", async () => {
+  for (const id of ["../vault", "..\\vault", "-".repeat(36), [randomUUID()]]) {
+    assert.throws(() => out.dismiss(id as string), store.Problem);
+    await assert.rejects(out.retry(id as string), store.Problem);
+  }
+});
+test("HTMLメールのテキスト部分は改行と文字参照を変換し、スクリプトを除外する", async () => {
+  const text = '<div title="a > b">A &amp; B<br>本文<script>hidden()</script></div>';
+  const { raw } = await out.compose({ ...draft, html: true, text }, identity);
+  const parsed = await mail.parse(raw);
+  assert.equal(parsed.text.trim().replaceAll("\r\n", "\n"), "A & B\n本文");
+});
 test("送信元、Bccの秘匿、添付、日本語の往復", async () => {
   const { raw, wire, envelope } = await out.compose(draft, identity);
   assert.equal(envelope.from, identity.address);
@@ -298,6 +310,13 @@ test("APIは未ログイン・異なるOrigin・ログアウト済みのアク�
   const cookie = login.headers.get("set-cookie")!.split(";")[0];
   const res = await post("settings", cookie);
   assert.equal(res.status, 200);
+  assert.ok(res.headers.has("x-ratelimit-remaining"));
+  const session = await fetch(origin + "/api/session");
+  assert.ok(session.headers.has("x-ratelimit-remaining"));
+  await session.json();
+  for (let i = 0; i < 6; i++)
+    assert.equal((await post("password", cookie)).status, 400);
+  assert.equal((await post("password", cookie)).status, 429);
   assert.ok(!(await res.text()).includes("fake-smtp-password"));
   assert.equal((await post("logout", cookie)).status, 200);
   assert.equal((await post("settings", cookie)).status, 401);

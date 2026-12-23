@@ -75,17 +75,27 @@ const sid = (req: express.Request) =>
   req.headers.cookie?.match(/(?:^|; )hako=([a-f0-9]+)/)?.[1] || "";
 const authed = (req: express.Request) =>
   (sessions.get(sid(req)) || 0) > Date.now();
+app.use(
+  "/api",
+  rateLimit({
+    windowMs: 60000,
+    limit: 600,
+    message: { error: "1分後にお試しください" },
+  }),
+);
 app.get("/api/session", (req, res) =>
   res.json({ setup: !store.configured(), auth: authed(req), local }),
 );
-app.post(
-  "/api/login",
+const passwordLimit = () =>
   rateLimit({
     windowMs: 60000,
     limit: 6,
     skipSuccessfulRequests: true,
     message: { error: "1分後にお試しください" },
-  }),
+  });
+app.post(
+  "/api/login",
+  passwordLimit(),
   express.json({ limit: "4kb" }),
   (req, res) => {
     const first = !store.key;
@@ -171,6 +181,17 @@ function oauth(id: string) {
     setTimeout(() => listener.close(), 300000).unref();
   });
 }
+app.post(
+  "/api/password",
+  passwordLimit(),
+  express.json({ limit: "4kb" }),
+  (req, res) => {
+    store.login(req.body.current);
+    store.passwordChange(req.body.password);
+    sessions.clear();
+    res.json({});
+  },
+);
 app.post("/api/:op", express.json({ limit: "40mb" }), async (req, res) => {
   const b = req.body,
     id = b.id;
@@ -179,11 +200,6 @@ app.post("/api/:op", express.json({ limit: "40mb" }), async (req, res) => {
     case "logout":
       sessions.delete(sid(req));
       res.clearCookie("hako");
-      return json();
-    case "password":
-      store.login(b.current);
-      store.passwordChange(b.password);
-      sessions.clear();
       return json();
     case "settings":
       return json(store.settings);
