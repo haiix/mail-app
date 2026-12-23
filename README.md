@@ -50,3 +50,13 @@ Node.js 24.20 で動作確認。初回の依存関係取得は `npm ci`、以降
 ## 開発と検証
 
 `npm run build` で型チェックと Vite ビルド、`npm test` で一時ディレクトリと模擬通信を使ったテストを実行します。実アカウントへの送信はありません。自動振り分けは将来対応です。
+
+### domutils の一時的なオーバーライド
+
+HTML メールのテキスト変換に使う `html-to-text@10.0.1` は、`htmlparser2@10.1.0` を経由して `domutils` に依存します。`htmlparser2` の指定範囲 `^3.2.2` では Dependabot が検出した 6 件の修正版を取得できないため、`package.json` の `overrides.htmlparser2.domutils` で一時的に `4.1.0` を指定しています（[PR #9](https://github.com/haiix/mail-app/pull/9)）。
+
+`html-to-text` または `htmlparser2` の更新時に、次の手順で解除できるか確認してください。
+
+1. 更新と合わせて該当の指定を削除し、空になった設定も取り除きます。`npm install` で `package-lock.json` を更新します。
+2. `npm ls domutils --all` で、すべての `domutils` が `4.1.0` 以上になったか、依存自体がなくなったことを確認します。`npm audit` で対象の 6 件が再発していないことを確認します。
+3. `npm ci`、`npm run build`、`npm test` が成功したら、`package.json` と `package-lock.json` の変更を、この節の削除と一緒にコミットします。
