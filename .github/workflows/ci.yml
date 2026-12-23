@@ -3,8 +3,11 @@ name: CI
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - '.github/dependabot.yml'
+      - '.github/workflows/dependabot-auto-merge.yml'
+      - '.github/workflows/codeql.yml'
 
 permissions:
   contents: read
