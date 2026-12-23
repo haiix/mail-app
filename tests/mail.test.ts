@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   choose,
+  formatSignature,
   type Row,
   type Identity,
   type Draft,
@@ -103,11 +104,50 @@ test("送信元、Bccの秘匿、添付、日本語の往復", async () => {
     ),
   );
 });
+test("署名は既存設定で標準区切りを使い、署名が空なら区切りも付けない", () => {
+  assert.equal(formatSignature({ signature: "山田" }), "\n\n-- \n山田");
+  assert.equal(formatSignature(), "");
+  assert.equal(
+    formatSignature({
+      signature: "",
+      signatureSeparator: "custom",
+      customSeparator: "***",
+    }),
+    "",
+  );
+});
+test("送信者別の署名区切りが送信メールに反映される", async () => {
+  for (const [mode, expected] of [
+    ["standard", "-- \n"],
+    ["none", ""],
+    ["custom", "◇ $& ◇\n"],
+  ] as const) {
+    const sender = {
+      ...identity,
+      signature: "山田",
+      signatureSeparator: mode,
+      customSeparator: "◇ $& ◇",
+    };
+    const text = "本文" + formatSignature(sender);
+    const { wire } = await out.compose({ ...draft, text }, sender);
+    assert.equal(
+      (await mail.parse(wire)).text.replaceAll("\r\n", "\n").trimEnd(),
+      "本文\n\n" + expected + "山田",
+    );
+  }
+});
 test("設定の暗号化、パスワード変更、SQLite削除からの独立", () => {
   const pass = randomUUID();
   store.login(pass);
   store.configure(
-    { accounts: [a], servers: [smtp], identities: [identity] },
+    {
+      accounts: [a],
+      servers: [smtp],
+      identities: [
+        identity,
+        { ...other, signatureSeparator: "custom", customSeparator: "━━━" },
+      ],
+    },
     { [a.id]: "fake-imap-password", [smtp.id]: "fake-smtp-password" },
   );
   assert.ok(!readFileSync(store.file, "utf8").includes("fake-imap-password"));
@@ -117,6 +157,9 @@ test("設定の暗号化、パスワード変更、SQLite削除からの独立",
   cache.reset();
   store.login(replacement);
   assert.equal(store.secrets[smtp.id], "fake-smtp-password");
+  assert.equal(store.settings.identities[0].signatureSeparator, undefined);
+  assert.equal(store.settings.identities[1].signatureSeparator, "custom");
+  assert.equal(store.settings.identities[1].customSeparator, "━━━");
 });
 test("Gmailのラベル重複、検索、スレッド切り替え、本文キャッシュ", () => {
   const r = {

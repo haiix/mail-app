@@ -97,8 +97,7 @@ svg {
 .grow {
   flex: 1;
 }
-.primary,
-.primary:hover {
+.primary {
   background: #255edb;
   color: white;
   padding: 11px 20px;
@@ -108,6 +107,7 @@ svg {
 }
 .primary:hover {
   background: #154abf;
+  color: white;
 }
 .sub,
 .on,
@@ -459,6 +459,26 @@ pre {
   overflow-wrap: anywhere;
   font: inherit;
   line-height: 1.85;
+}
+.message .quote {
+  margin: 10px 0;
+  padding: 0;
+}
+.message .quote summary {
+  width: fit-content;
+  padding: 3px 10px;
+  border-radius: 12px;
+  background: var(--hover);
+  font-size: 13px;
+}
+.message .quote summary:hover {
+  background: var(--chip);
+  color: var(--blue);
+}
+.message .quote pre {
+  border-left: 3px solid var(--line);
+  padding-left: 12px;
+  color: var(--muted);
 }
 iframe {
   border: 0;

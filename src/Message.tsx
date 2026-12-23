@@ -5,12 +5,34 @@ import {
   Forward,
   Paperclip,
   Download,
-  Code,
   Star,
 } from "lucide-react";
 import DOMPurify from "dompurify";
 import { download, request, read, report, pref } from "./api";
+import { foldHtmlQuotes, quoteRanges } from "./quotes";
 import type { Content, Row } from "../shared";
+
+function TextBody({ text }: { text: string }) {
+  const lines = text.split(/\r\n?|\n/);
+  const parts = [];
+  let offset = 0;
+  for (const { start, end } of quoteRanges(lines)) {
+    if (start > offset)
+      parts.push(
+        <pre key={offset}>{lines.slice(offset, start).join("\n")}</pre>,
+      );
+    parts.push(
+      <details className="quote" key={start}>
+        <summary>引用を開閉（{end - start}行）</summary>
+        <pre>{lines.slice(start, end).join("\n")}</pre>
+      </details>,
+    );
+    offset = end;
+  }
+  if (offset < lines.length)
+    parts.push(<pre key={offset}>{lines.slice(offset).join("\n")}</pre>);
+  return parts;
+}
 function frame(c: Content, images: boolean) {
   const doc = DOMPurify.sanitize(c.html, {
     RETURN_DOM: true,
@@ -42,10 +64,11 @@ function frame(c: Content, images: boolean) {
     a.target = "_blank";
     a.rel = "noopener noreferrer";
   }
+  foldHtmlQuotes(doc);
   return (
     '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data: ' +
     (images ? "https:" : "") +
-    '; style-src \'unsafe-inline\'"><meta name="referrer" content="no-referrer"><style>body{font:15px/1.7 sans-serif;overflow-wrap:anywhere}img{max-width:100%}</style>' +
+    '; style-src \'unsafe-inline\'"><meta name="referrer" content="no-referrer"><style>body{font:15px/1.7 sans-serif;overflow-wrap:anywhere}img{max-width:100%}details{margin:10px 0}summary{cursor:pointer;width:fit-content;background:#e9eff9;color:#415572;border-radius:12px;padding:3px 10px;font-size:13px}summary:hover{background:#dae8ff}</style>' +
     doc.innerHTML
   );
 }
@@ -121,7 +144,7 @@ export function Message({
               srcDoc={frame(body, images)}
             />
           ) : (
-            <pre>{body.text || "テキスト本文がありません"}</pre>
+            <TextBody text={body.text || "テキスト本文がありません"} />
           )}
           <div className="line wrap">
             {body.files.map((f, n) => (

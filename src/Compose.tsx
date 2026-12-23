@@ -12,7 +12,12 @@ import {
 } from "lucide-react";
 import DOMPurify from "dompurify";
 import { api, report, pref, uid } from "./api";
-import type { Draft, Settings, FileData } from "../shared";
+import {
+  formatSignature,
+  type Draft,
+  type Settings,
+  type FileData,
+} from "../shared";
 function escape(s: string) {
   const div = document.createElement("div");
   div.textContent = s;
@@ -47,7 +52,6 @@ const safe = (s: string) =>
     ALLOWED_ATTR: ["src", "alt"],
     ALLOWED_URI_REGEXP: /^data:image\/(jpeg|png|gif|webp);base64,/i,
   });
-const signature = (s: string) => (s ? "\n\n-- \n" + s : "");
 export function Compose({
   settings,
   seed,
@@ -60,8 +64,8 @@ export function Compose({
   index: number;
 }) {
   const [d, set] = useState(() => {
-    const sign = signature(
-      settings.identities.find((i) => i.id === seed.identity)?.signature || "",
+    const sign = formatSignature(
+      settings.identities.find((i) => i.id === seed.identity),
     );
     const text = seed.previous ? seed.text : sign + seed.text;
     return {
@@ -209,17 +213,23 @@ export function Compose({
               const i = settings.identities.find(
                 (x) => x.id === e.target.value,
               );
-              const old = signature(
-                  settings.identities.find((x) => x.id === d.identity)
-                    ?.signature || "",
+              const old = formatSignature(
+                  settings.identities.find((x) => x.id === d.identity),
                 ),
-                next = signature(i?.signature || "");
+                next = formatSignature(i);
               const before = d.html ? escape(old) : old,
                 after = d.html ? escape(next) : next;
+              const quote = seed.previous
+                ? ""
+                : d.html
+                  ? escape(seed.text)
+                  : seed.text;
+              const suffix = quote && d.text.endsWith(quote) ? quote : "";
+              const content = d.text.slice(0, d.text.length - suffix.length);
               const text =
-                before && d.text.includes(before)
-                  ? d.text.replace(before, () => after)
-                  : d.text + after;
+                (before && content.includes(before)
+                  ? content.replace(before, () => after)
+                  : content + after) + suffix;
               edit({
                 identity: e.target.value,
                 account: i?.account || d.account,

@@ -64,6 +64,17 @@ export default function Preferences({
     update();
   }
   async function save(op?: string, id?: string) {
+    const invalid = s.identities.find(
+      (i) => i.signatureSeparator === "custom" && !i.customSeparator?.length,
+    );
+    if (invalid) {
+      select(2);
+      report(
+        (invalid.address || "送信者情報") +
+          " の署名の区切り文字を入力してください",
+      );
+      return;
+    }
     wait(true);
     try {
       await api("configure", { settings: s, changes });
@@ -220,6 +231,36 @@ export default function Preferences({
                           />
                           デフォルトで使用
                         </label>
+                        <label>
+                          署名の区切り文字
+                          <select
+                            value={x.signatureSeparator ?? "standard"}
+                            onChange={(e) => {
+                              x.signatureSeparator = e.target
+                                .value as Identity["signatureSeparator"];
+                              update();
+                            }}
+                          >
+                            <option value="standard">
+                              標準（-- ＋ 半角スペース）
+                            </option>
+                            <option value="none">なし</option>
+                            <option value="custom">任意の文字列</option>
+                          </select>
+                        </label>
+                        {x.signatureSeparator === "custom" && (
+                          <label>
+                            区切り文字
+                            <input
+                              value={x.customSeparator ?? ""}
+                              placeholder="例：──────────"
+                              onChange={(e) => {
+                                x.customSeparator = e.target.value;
+                                update();
+                              }}
+                            />
+                          </label>
+                        )}
                         <label className="wide">
                           署名
                           <textarea

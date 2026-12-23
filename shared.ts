@@ -27,9 +27,26 @@ export type Identity = {
   account: string;
   smtp: string;
   signature: string;
+  signatureSeparator?: "standard" | "none" | "custom";
+  customSeparator?: string;
   replyTo: string;
   default: boolean;
 };
+export function formatSignature(
+  identity?: Pick<
+    Identity,
+    "signature" | "signatureSeparator" | "customSeparator"
+  >,
+) {
+  if (!identity?.signature) return "";
+  const separator =
+    identity.signatureSeparator === "none"
+      ? ""
+      : identity.signatureSeparator === "custom"
+        ? identity.customSeparator
+        : "-- ";
+  return "\n\n" + (separator ? separator + "\n" : "") + identity.signature;
+}
 export type Settings = {
   accounts: Account[];
   servers: SMTP[];
