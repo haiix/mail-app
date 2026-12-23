@@ -387,7 +387,10 @@ main {
 }
 .row {
   display: grid;
-  grid-template-columns: 23px 38px 18px minmax(100px, 25%) 1fr 23px 75px;
+  grid-template-columns: 23px 38px 18px minmax(100px, 25%) 1fr 23px minmax(
+      75px,
+      max-content
+    );
   align-items: center;
   background: var(--read);
   border-bottom: 1px solid var(--line);
@@ -409,6 +412,7 @@ main {
 }
 .row time {
   text-align: right;
+  white-space: nowrap;
   font-size: 12px;
 }
 .dense .row {
@@ -543,9 +547,16 @@ footer {
 .wrap {
   flex-wrap: wrap;
 }
+.filter-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+}
 .advanced {
   position: fixed;
   top: 65px;
+  max-height: calc(100dvh - 75px);
+  overflow-y: auto;
   left: 20%;
   width: min(570px, 92vw);
   padding: 22px;
@@ -704,7 +715,7 @@ fieldset:not([hidden]) {
     padding: 7px;
   }
   .row {
-    grid-template-columns: 20px 28px 12px 1fr 20px 58px;
+    grid-template-columns: 20px 28px 12px 1fr 20px minmax(58px, max-content);
     padding: 10px;
     gap: 3px;
   }

@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
+import { formatListDate } from "./listDate";
 import { useState, useEffect, useRef } from "react";
 import {
   Menu,
@@ -173,16 +174,6 @@ const icons = {
   Junk: AlertOctagon,
   Trash: Trash2,
 };
-const date = (ts: number) =>
-  new Date(ts).toDateString() === new Date().toDateString()
-    ? new Date(ts).toLocaleTimeString("ja-JP", {
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-    : new Date(ts).toLocaleDateString("ja-JP", {
-        month: "short",
-        day: "numeric",
-      });
 function App() {
   const [s, set] = useState<Settings>({
       accounts: [],
@@ -212,6 +203,19 @@ function App() {
   const previous = useRef<Record<string, number> | null>(null);
   const update = () => bump((n) => n + 1);
   const threads = pref("threads");
+  const filterButton = useRef<HTMLButtonElement>(null);
+  function cancelFilter() {
+    filter(false);
+    filterButton.current?.focus();
+  }
+  useEffect(() => {
+    if (!advanced) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape" && !event.isComposing) cancelFilter();
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [advanced]);
   useEffect(() => {
     api("settings").then(set).catch(report);
     const stream = new EventSource("/api/events");
@@ -473,6 +477,8 @@ function App() {
             </button>
           )}
           <button
+            ref={filterButton}
+            aria-expanded={advanced}
             title="詳細検索"
             type="button"
             onClick={() => filter(!advanced)}
@@ -507,6 +513,13 @@ function App() {
         </button>
       </div>
       {advanced && (
+        <div
+          className="filter-backdrop"
+          aria-hidden="true"
+          onClick={cancelFilter}
+        />
+      )}
+      {advanced && (
         <form
           className="advanced"
           onSubmit={(e) => {
@@ -533,7 +546,11 @@ function App() {
                       "終了日（当日を除く）",
                     ][n]
                   }
-                  <input name={k} type={n > 3 ? "date" : "text"} />
+                  <input
+                    autoFocus={n === 0}
+                    name={k}
+                    type={n > 3 ? "date" : "text"}
+                  />
                 </label>
               ),
             )}
@@ -542,7 +559,14 @@ function App() {
             <input name="is" value="unread" type="checkbox" />
             未読のみ
           </label>
-          <button className="primary">検索</button>
+          <div className="line">
+            <button type="button" onClick={cancelFilter}>
+              キャンセル
+            </button>
+            <button type="submit" className="primary grow">
+              検索
+            </button>
+          </div>
         </form>
       )}
       <div className="layout">
@@ -903,7 +927,7 @@ function App() {
                           {r.subject || "（件名なし）"}
                         </span>
                         {r.files ? <Paperclip /> : <div />}
-                        <time>{date(r.ts)}</time>
+                        <time>{formatListDate(r.ts)}</time>
                       </div>
                     );
                   })
